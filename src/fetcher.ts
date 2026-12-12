@@ -1,6 +1,6 @@
 import type { AuditOptions, RedirectHop } from './types.js';
 
-export const DEFAULT_USER_AGENT = 'pageprobe/0.1.0 (+https://github.com/kayo-benjamin/pageprobe)';
+export const DEFAULT_USER_AGENT = 'pageprobe/0.3.0 (+https://github.com/kayo-benjamin/pageprobe)';
 export const DEFAULT_TIMEOUT_MS = 10_000;
 export const MAX_HTML_BYTES = 5 * 1024 * 1024;
 const MAX_REDIRECTS = 10;
@@ -78,12 +78,35 @@ async function readTextLimited(response: Response, maxBytes: number): Promise<{ 
 }
 
 /**
+ * Filters custom HTTP headers so they are only attached to requests matching `allowedOrigin`,
+ * preventing leakage of sensitive auth/staging tokens to third-party domains.
+ */
+export function filterHeadersForOrigin(
+  customHeaders: Record<string, string> | undefined,
+  targetUrl: string,
+  allowedOrigin?: string,
+): Record<string, string> {
+  if (!customHeaders) return {};
+  if (allowedOrigin) {
+    try {
+      if (new URL(targetUrl).origin !== allowedOrigin) {
+        return {};
+      }
+    } catch {
+      return {};
+    }
+  }
+  return { ...customHeaders };
+}
+
+/**
  * Fetches the target HTML page while manually tracking redirects and measuring TTFB.
  */
 export async function fetchPage(inputUrl: string, options: AuditOptions = {}): Promise<FetchedPage> {
   const fetchFn = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const userAgent = options.userAgent ?? DEFAULT_USER_AGENT;
+  const initialOrigin = new URL(inputUrl).origin;
 
   let currentUrl = inputUrl;
   const visited = new Set<string>([currentUrl]);
@@ -91,11 +114,13 @@ export async function fetchPage(inputUrl: string, options: AuditOptions = {}): P
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const start = performance.now();
+    const scopedHeaders = filterHeadersForOrigin(options.headers, currentUrl, initialOrigin);
     const response = await fetchFn(currentUrl, {
       method: 'GET',
       redirect: 'manual',
       signal: AbortSignal.timeout(timeoutMs),
       headers: {
+        ...scopedHeaders,
         'User-Agent': userAgent,
         Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
       },
@@ -145,12 +170,13 @@ export async function fetchPage(inputUrl: string, options: AuditOptions = {}): P
  */
 export async function fetchResource(
   url: string,
-  options: AuditOptions & { needBody?: boolean } = {},
+  options: AuditOptions & { needBody?: boolean; allowedOrigin?: string } = {},
 ): Promise<FetchedResource> {
   const fetchFn = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const userAgent = options.userAgent ?? DEFAULT_USER_AGENT;
   const needBody = options.needBody ?? false;
+  const scopedHeaders = filterHeadersForOrigin(options.headers, url, options.allowedOrigin);
 
   try {
     let response = await fetchFn(url, {
@@ -158,6 +184,7 @@ export async function fetchResource(
       redirect: 'follow',
       signal: AbortSignal.timeout(timeoutMs),
       headers: {
+        ...scopedHeaders,
         'User-Agent': userAgent,
       },
     });
@@ -169,6 +196,7 @@ export async function fetchResource(
         redirect: 'follow',
         signal: AbortSignal.timeout(timeoutMs),
         headers: {
+          ...scopedHeaders,
           'User-Agent': userAgent,
         },
       });

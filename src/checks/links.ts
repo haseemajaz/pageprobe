@@ -32,7 +32,11 @@ export async function runLinksChecks(ctx: AuditContext): Promise<CheckResult[]> 
       message: 'Inline data-URI favicon is declared.',
     });
   } else {
-    const favRes = await fetchResource(faviconCandidate, { ...options, needBody: false });
+    const favRes = await fetchResource(faviconCandidate, {
+      ...options,
+      needBody: false,
+      allowedOrigin: url.origin,
+    });
     if (favRes.ok) {
       checks.push({
         id: 'favicon',
@@ -68,7 +72,11 @@ export async function runLinksChecks(ctx: AuditContext): Promise<CheckResult[]> 
     });
   } else {
     const manifestUrl = new URL(manifestLink.href, url.toString()).toString();
-    const manifestRes = await fetchResource(manifestUrl, { ...options, needBody: true });
+    const manifestRes = await fetchResource(manifestUrl, {
+      ...options,
+      needBody: true,
+      allowedOrigin: url.origin,
+    });
     let validJson = false;
     if (manifestRes.ok && manifestRes.body) {
       try {
@@ -148,7 +156,11 @@ export async function runLinksChecks(ctx: AuditContext): Promise<CheckResult[]> 
   }
 
   const linkResults = await mapWithConcurrency(uniqueUrls, concurrency, async (targetUrl) => {
-    const res = await fetchResource(targetUrl, { ...options, needBody: false });
+    const res = await fetchResource(targetUrl, {
+      ...options,
+      needBody: false,
+      allowedOrigin: url.origin,
+    });
     const isExternal = new URL(targetUrl).origin !== url.origin;
     return { targetUrl, res, isExternal };
   });

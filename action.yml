@@ -41,6 +41,10 @@ inputs:
     description: Path to pageprobe.config.json
     required: false
     default: ''
+  headers:
+    description: Optional newline-separated custom HTTP headers (Name: Value) for same-origin requests
+    required: false
+    default: ''
   write-summary:
     description: Write Markdown audit report to GitHub Job Summary
     required: false
@@ -84,5 +88,6 @@ runs:
         INPUT_SKIP: ${{ inputs.skip }}
         INPUT_MAX_LINKS: ${{ inputs.max-links }}
         INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_HEADERS: ${{ inputs.headers }}
         INPUT_WRITE_SUMMARY: ${{ inputs.write-summary }}
       run: node "${{ github.action_path }}/scripts/run-action.mjs"

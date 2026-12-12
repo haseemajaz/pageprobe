@@ -1,6 +1,6 @@
 {
   "name": "pageprobe",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Zero-dependency pre-launch web auditor CLI & SDK for Security, SEO, Social, Accessibility, Links, and Performance",
   "type": "module",
   "license": "MIT",

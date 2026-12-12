@@ -62,6 +62,11 @@
     "userAgent": {
       "type": "string",
       "description": "Custom User-Agent header for audit requests."
+    },
+    "headers": {
+      "type": "object",
+      "additionalProperties": { "type": "string" },
+      "description": "Custom HTTP headers sent only to same-origin requests (e.g. staging auth tokens)."
     }
   },
   "definitions": {

@@ -1,6 +1,6 @@
-export { ALL_CATEGORIES, PACKAGE_VERSION, auditSitemap, auditUrl } from './auditor.js';
+export { ALL_CATEGORIES, PACKAGE_VERSION, auditSitemap, auditUrl, auditUrls } from './auditor.js';
 export { DEFAULT_CONFIG_FILE, loadConfig } from './config.js';
-export { normalizeUrl } from './fetcher.js';
+export { filterHeadersForOrigin, normalizeUrl } from './fetcher.js';
 export { decodeHtmlEntities, parseHtml } from './html.js';
 export type {
   HtmlAnchor,
@@ -38,6 +38,7 @@ export type {
   CheckResult,
   CheckStatus,
   LetterGrade,
+  MultiPageAuditOptions,
   PageprobeConfig,
   RedirectHop,
   SitemapAuditOptions,

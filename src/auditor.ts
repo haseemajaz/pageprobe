@@ -20,11 +20,12 @@ import type {
   AuditReport,
   CategoryResult,
   CheckResult,
+  MultiPageAuditOptions,
   SitemapAuditOptions,
   SitemapAuditReport,
 } from './types.js';
 
-export const PACKAGE_VERSION = '0.2.0';
+export const PACKAGE_VERSION = '0.3.0';
 
 export const ALL_CATEGORIES: AuditCategory[] = [
   'security',
@@ -135,23 +136,30 @@ export async function auditUrl(inputUrl: string, options: AuditOptions = {}): Pr
 }
 
 /**
- * Discovers URLs from a site's sitemap and audits up to `maxPages` concurrently.
+ * Audits an explicit list of URLs concurrently and returns an aggregated multi-page report.
  */
-export async function auditSitemap(
-  siteOrSitemapUrl: string,
-  options: SitemapAuditOptions = {},
+export async function auditUrls(
+  urls: string[],
+  options: MultiPageAuditOptions = {},
 ): Promise<SitemapAuditReport> {
   const startedAt = performance.now();
-  const maxPages = options.maxPages ?? 10;
   const pageConcurrency = options.pageConcurrency ?? 3;
 
-  const { sitemapUrl, urls } = await discoverSitemapUrls(siteOrSitemapUrl, {
-    ...options,
-    maxPages,
-  });
+  const uniqueNormalized: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of urls) {
+    const normalized = normalizeUrl(raw);
+    if (!seen.has(normalized)) {
+      seen.add(normalized);
+      uniqueNormalized.push(normalized);
+    }
+  }
 
-  const targetUrls = urls.slice(0, maxPages);
-  const pages = await mapWithConcurrency(targetUrls, pageConcurrency, async (target) =>
+  if (uniqueNormalized.length === 0) {
+    throw new Error('At least one URL is required.');
+  }
+
+  const pages = await mapWithConcurrency(uniqueNormalized, pageConcurrency, async (target) =>
     auditUrl(target, options),
   );
 
@@ -174,10 +182,10 @@ export async function auditSitemap(
 
   return {
     version: PACKAGE_VERSION,
-    sitemapUrl,
+    sitemapUrl: options.sourceLabel ?? `${uniqueNormalized.length} URL(s)`,
     auditedAt: new Date().toISOString(),
     durationMs,
-    totalUrlsFound: urls.length,
+    totalUrlsFound: uniqueNormalized.length,
     auditedPages: pages.length,
     averageScore,
     grade: scoreToGrade(averageScore),
@@ -189,5 +197,32 @@ export async function auditSitemap(
       total: pass + warn + fail + info,
     },
     pages,
+  };
+}
+
+/**
+ * Discovers URLs from a site's sitemap and audits up to `maxPages` concurrently.
+ */
+export async function auditSitemap(
+  siteOrSitemapUrl: string,
+  options: SitemapAuditOptions = {},
+): Promise<SitemapAuditReport> {
+  const startedAt = performance.now();
+  const maxPages = options.maxPages ?? 10;
+
+  const { sitemapUrl, urls } = await discoverSitemapUrls(siteOrSitemapUrl, {
+    ...options,
+    maxPages,
+  });
+
+  const report = await auditUrls(urls.slice(0, maxPages), {
+    ...options,
+    sourceLabel: sitemapUrl,
+  });
+
+  return {
+    ...report,
+    totalUrlsFound: urls.length,
+    durationMs: Math.round(performance.now() - startedAt),
   };
 }

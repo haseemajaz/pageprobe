@@ -315,7 +315,11 @@ export async function runSecurityChecks(ctx: AuditContext): Promise<CheckResult[
 
   // 11. RFC 9116 /.well-known/security.txt
   const securityTxtUrl = new URL('/.well-known/security.txt', url.origin).toString();
-  const secTxtRes = await fetchResource(securityTxtUrl, { ...ctx.options, needBody: true });
+  const secTxtRes = await fetchResource(securityTxtUrl, {
+    ...ctx.options,
+    needBody: true,
+    allowedOrigin: url.origin,
+  });
   if (
     secTxtRes.status >= 200 &&
     secTxtRes.status < 300 &&

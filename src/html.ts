@@ -82,6 +82,8 @@ export interface ParsedHtml {
   assetUrls: string[];
   hasViewportMeta: boolean;
   viewportContent?: string;
+  bodyTextLength: number;
+  hasSpaMountRoot: boolean;
 }
 
 const NAMED_ENTITIES: Record<string, string> = {
@@ -239,12 +241,17 @@ export function parseHtml(html: string): ParsedHtml {
     hasMainLandmark: false,
     assetUrls: [],
     hasViewportMeta: false,
+    bodyTextLength: 0,
+    hasSpaMountRoot: false,
   };
 
   let inHead = false;
+  let inBody = false;
+  let noscriptDepth = 0;
   let titleText = '';
   let inTitle = false;
   let labelDepth = 0;
+  const SPA_ROOT_IDS = new Set(['root', 'app', '__next', '__nuxt', 'svelte']);
 
   let currentAnchor: {
     href?: string;
@@ -274,6 +281,10 @@ export function parseHtml(html: string): ParsedHtml {
     if (lt === -1) {
       const text = html.slice(i);
       if (inTitle) titleText += text;
+      if (inBody && noscriptDepth === 0) {
+        const cleaned = normalizeWhitespace(text);
+        if (cleaned) result.bodyTextLength += cleaned.length;
+      }
       if (currentAnchor) currentAnchor.textParts.push(text);
       if (currentButton) currentButton.textParts.push(text);
       if (currentHeading) currentHeading.textParts.push(text);
@@ -283,6 +294,10 @@ export function parseHtml(html: string): ParsedHtml {
     if (lt > i) {
       const text = html.slice(i, lt);
       if (inTitle) titleText += text;
+      if (inBody && noscriptDepth === 0) {
+        const cleaned = normalizeWhitespace(text);
+        if (cleaned) result.bodyTextLength += cleaned.length;
+      }
       if (currentAnchor) currentAnchor.textParts.push(text);
       if (currentButton) currentButton.textParts.push(text);
       if (currentHeading) currentHeading.textParts.push(text);
@@ -314,6 +329,8 @@ export function parseHtml(html: string): ParsedHtml {
     if (rawTag.startsWith('/')) {
       const tagName = rawTag.slice(1).trim().split(/\s+/)[0]?.toLowerCase() ?? '';
       if (tagName === 'head') inHead = false;
+      if (tagName === 'body') inBody = false;
+      if (tagName === 'noscript' && noscriptDepth > 0) noscriptDepth--;
       if (tagName === 'title' && inTitle) {
         inTitle = false;
         if (result.title === undefined) {
@@ -402,6 +419,9 @@ export function parseHtml(html: string): ParsedHtml {
       inHead = !isVoid;
     } else if (tagName === 'body') {
       inHead = false;
+      inBody = !isVoid;
+    } else if (tagName === 'noscript') {
+      if (!isVoid) noscriptDepth++;
     } else if (tagName === 'title' && !isVoid) {
       inTitle = true;
       titleText = '';
@@ -511,6 +531,9 @@ export function parseHtml(html: string): ParsedHtml {
       });
     } else if (tagName === 'main' || attrs.role?.toLowerCase() === 'main') {
       result.hasMainLandmark = true;
+    }
+    if (attrs.id && SPA_ROOT_IDS.has(attrs.id.trim().toLowerCase())) {
+      result.hasSpaMountRoot = true;
     }
   }
 

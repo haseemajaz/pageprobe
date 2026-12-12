@@ -65,6 +65,8 @@ export interface AuditOptions {
   concurrency?: number;
   /** Custom User-Agent header sent with requests. */
   userAgent?: string;
+  /** Custom HTTP headers sent to same-origin requests (e.g., staging auth tokens). */
+  headers?: Record<string, string>;
   /** Restrict the audit to specific categories. */
   categories?: AuditCategory[];
   /** Exclude specific categories from the audit. */
@@ -89,6 +91,17 @@ export interface PageprobeConfig {
   timeoutMs?: number;
   concurrency?: number;
   userAgent?: string;
+  headers?: Record<string, string>;
+}
+
+/**
+ * Options for auditing an explicit list of URLs.
+ */
+export interface MultiPageAuditOptions extends AuditOptions {
+  /** Maximum pages to audit concurrently (default: 3). */
+  pageConcurrency?: number;
+  /** Label describing the batch source in reports. */
+  sourceLabel?: string;
 }
 
 /**

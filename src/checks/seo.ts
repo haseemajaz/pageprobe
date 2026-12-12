@@ -172,7 +172,11 @@ export async function runSeoChecks(ctx: AuditContext): Promise<CheckResult[]> {
 
   // 5. robots.txt + 6. sitemap.xml
   const robotsUrl = new URL('/robots.txt', url.origin).toString();
-  const robotsRes = await fetchResource(robotsUrl, { ...options, needBody: true });
+  const robotsRes = await fetchResource(robotsUrl, {
+    ...options,
+    needBody: true,
+    allowedOrigin: url.origin,
+  });
 
   let discoveredSitemaps: string[] = [];
   if (robotsRes.status >= 200 && robotsRes.status < 300 && robotsRes.body !== undefined) {
@@ -213,7 +217,11 @@ export async function runSeoChecks(ctx: AuditContext): Promise<CheckResult[]> {
   const sitemapTarget = discoveredSitemaps[0]
     ? new URL(discoveredSitemaps[0], url.origin).toString()
     : new URL('/sitemap.xml', url.origin).toString();
-  const sitemapRes = await fetchResource(sitemapTarget, { ...options, needBody: true });
+  const sitemapRes = await fetchResource(sitemapTarget, {
+    ...options,
+    needBody: true,
+    allowedOrigin: url.origin,
+  });
 
   if (
     sitemapRes.status >= 200 &&
@@ -285,6 +293,27 @@ export async function runSeoChecks(ctx: AuditContext): Promise<CheckResult[]> {
         message: `Found ${jsonLdScripts.length} valid JSON-LD structured data block(s).`,
       });
     }
+  }
+
+  // 8. Client-side rendered (SPA) shell advisory
+  const hasJsBundle = parsed.scripts.some(
+    (s) => Boolean(s.src) || s.type?.toLowerCase().trim() === 'module',
+  );
+  if (
+    parsed.bodyTextLength < 80 &&
+    hasJsBundle &&
+    (parsed.hasSpaMountRoot || parsed.headings.length === 0)
+  ) {
+    checks.push({
+      id: 'csr-shell',
+      category: 'seo',
+      title: 'Client-Side Rendering (SPA Shell)',
+      status: 'info',
+      weight: 0,
+      message: `Minimal initial HTML detected (${parsed.bodyTextLength} chars of body text) with JS bundle scripts — page likely renders on the client. Static checks (H1, landmarks, links) may not reflect JS-rendered DOM.`,
+      recommendation:
+        'Consider SSR, SSG, or prerendering for public pages that depend on search engine indexing and social previews.',
+    });
   }
 
   return checks;

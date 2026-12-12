@@ -236,3 +236,19 @@ describe('v0.2.0 security checks', () => {
     expect(checks.find((c) => c.id === 'security-txt')?.status).toBe('pass');
   });
 });
+
+describe('v0.3.0 SPA/CSR shell advisory', () => {
+  it('emits csr-shell info check on minimal React/Vite SPA shell and omits it on SSR pages', async () => {
+    const mockFetch: typeof fetch = async () => new Response('', { status: 404 });
+
+    const spaHtml = `<!doctype html><html lang="en"><head><title>My React App Title</title><script type="module" src="/assets/index.js"></script></head><body><div id="root"></div><noscript>Enable JS</noscript></body></html>`;
+    const spaCtx = makeContext('https://example.com/', spaHtml, {}, {}, mockFetch);
+    const spaChecks = await runSeoChecks(spaCtx);
+    expect(spaChecks.find((c) => c.id === 'csr-shell')?.status).toBe('info');
+
+    const ssrHtml = `<!doctype html><html lang="en"><head><title>Server Rendered Page</title><script src="/app.js" defer></script></head><body><main><h1>Server Rendered Page</h1><p>This page already renders meaningful text content on the server for users and search engines.</p></main></body></html>`;
+    const ssrCtx = makeContext('https://example.com/', ssrHtml, {}, {}, mockFetch);
+    const ssrChecks = await runSeoChecks(ssrCtx);
+    expect(ssrChecks.find((c) => c.id === 'csr-shell')).toBeUndefined();
+  });
+});

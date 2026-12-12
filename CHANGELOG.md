@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-12
+
+### Added
+- **Editor JSON Schema** (`schemas/pageprobe.config.schema.json`) for `pageprobe.config.json` autocomplete and validation — contributed by [@AyushPaul26](https://github.com/AyushPaul26) in [#6](https://github.com/kayo-benjamin/pageprobe/pull/6).
+- **Same-Origin Custom HTTP Headers** (`-H` / `--header`, `headers` in `pageprobe.config.json` and `action.yml`) for auditing protected staging/preview environments without leaking credentials to third-party domains.
+- **Multi-URL Batch Auditing** (`auditUrls()` SDK API, multiple positional CLI URLs, and `--urls-file <path>`).
+- **Client-Side Rendering (SPA Shell) Advisory** (`csr-shell` info check in SEO) to clearly notify users when minimal initial HTML + JS bundles are detected.
+- **Dependabot configuration** (`.github/dependabot.yml`) for automated weekly npm and GitHub Actions updates.
+
+### Changed
+- Upgraded GitHub Actions workflows (`ci.yml` and `release.yml`) to `actions/checkout@v7` and `actions/setup-node@v7`.
+
 ## [0.2.0] - 2026-12-12
 
 ### Added

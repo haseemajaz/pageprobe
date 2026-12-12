@@ -74,7 +74,11 @@ export async function discoverSitemapUrls(
     sitemapUrl = parsedUrl.toString();
   } else {
     const robotsUrl = new URL('/robots.txt', parsedUrl.origin).toString();
-    const robotsRes = await fetchResource(robotsUrl, { ...options, needBody: true });
+    const robotsRes = await fetchResource(robotsUrl, {
+      ...options,
+      needBody: true,
+      allowedOrigin: parsedUrl.origin,
+    });
     const declaredSitemap =
       robotsRes.ok && robotsRes.body ? extractRobotsSitemap(robotsRes.body) : undefined;
     sitemapUrl = declaredSitemap
@@ -82,7 +86,11 @@ export async function discoverSitemapUrls(
       : new URL('/sitemap.xml', parsedUrl.origin).toString();
   }
 
-  const rootRes = await fetchResource(sitemapUrl, { ...options, needBody: true });
+  const rootRes = await fetchResource(sitemapUrl, {
+    ...options,
+    needBody: true,
+    allowedOrigin: parsedUrl.origin,
+  });
   if (!rootRes.ok || !rootRes.body) {
     throw new Error(
       `Failed to fetch sitemap at ${sitemapUrl} (status ${rootRes.status || rootRes.error || 'unknown'}).`,
@@ -119,7 +127,11 @@ export async function discoverSitemapUrls(
       } catch {
         continue;
       }
-      const childRes = await fetchResource(childUrl, { ...options, needBody: true });
+      const childRes = await fetchResource(childUrl, {
+        ...options,
+        needBody: true,
+        allowedOrigin: parsedUrl.origin,
+      });
       if (!childRes.ok || !childRes.body) continue;
       const childParsed = parseSitemapXml(childRes.body);
       for (const u of childParsed.urls) {

@@ -28,6 +28,20 @@ function parseOptionalInt(raw) {
   return num;
 }
 
+function parseHeadersInput(raw) {
+  const headers = {};
+  for (const line of (raw || '').split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const idx = trimmed.indexOf(':');
+    if (idx <= 0) {
+      throw new Error(`Invalid header line "${trimmed}". Expected "Header-Name: value".`);
+    }
+    headers[trimmed.slice(0, idx).trim()] = trimmed.slice(idx + 1).trim();
+  }
+  return headers;
+}
+
 async function main() {
   const url = (process.env.INPUT_URL || '').trim();
   if (!url) {
@@ -47,6 +61,11 @@ async function main() {
   const only = parseList(process.env.INPUT_ONLY) ?? fileConfig?.categories;
   const skip = parseList(process.env.INPUT_SKIP) ?? fileConfig?.skipCategories;
   const maxLinks = parseOptionalInt(process.env.INPUT_MAX_LINKS) ?? fileConfig?.maxLinks;
+  const inputHeaders = parseHeadersInput(process.env.INPUT_HEADERS);
+  const mergedHeaders =
+    fileConfig?.headers || Object.keys(inputHeaders).length > 0
+      ? { ...(fileConfig?.headers ?? {}), ...inputHeaders }
+      : undefined;
   const writeSummary = (process.env.INPUT_WRITE_SUMMARY || 'true').trim().toLowerCase() !== 'false';
 
   const options = {
@@ -57,6 +76,7 @@ async function main() {
     timeoutMs: fileConfig?.timeoutMs,
     concurrency: fileConfig?.concurrency,
     userAgent: fileConfig?.userAgent,
+    headers: mergedHeaders,
   };
 
   let score;

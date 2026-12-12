@@ -30,6 +30,18 @@ function validateConfig(raw: unknown, filePath: string): PageprobeConfig {
       );
     }
   }
+  if (obj.headers !== undefined) {
+    if (
+      !obj.headers ||
+      typeof obj.headers !== 'object' ||
+      Array.isArray(obj.headers) ||
+      !Object.values(obj.headers as Record<string, unknown>).every((v) => typeof v === 'string')
+    ) {
+      throw new Error(
+        `Invalid config in ${filePath}: "headers" must be an object mapping header names to string values.`,
+      );
+    }
+  }
 
   return obj as PageprobeConfig;
 }

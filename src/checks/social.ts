@@ -140,7 +140,11 @@ export async function runSocialChecks(ctx: AuditContext): Promise<CheckResult[]>
       return checks;
     }
 
-    const res = await fetchResource(resolvedImageUrl, { ...options, needBody: false });
+    const res = await fetchResource(resolvedImageUrl, {
+      ...options,
+      needBody: false,
+      allowedOrigin: url.origin,
+    });
     const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
     const isImageType = !contentType || contentType.startsWith('image/');
 

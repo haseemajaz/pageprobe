@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { ALL_CATEGORIES, PACKAGE_VERSION, auditSitemap, auditUrl } from './auditor.js';
+import { ALL_CATEGORIES, PACKAGE_VERSION, auditSitemap, auditUrl, auditUrls } from './auditor.js';
 import { loadConfig } from './config.js';
 import { formatHtmlReport, formatSitemapHtmlReport } from './reporters/html.js';
 import { formatJsonReport, formatSitemapJsonReport } from './reporters/json.js';
@@ -13,7 +13,9 @@ type OutputFormat = 'terminal' | 'json' | 'markdown' | 'html';
 type FailOnLevel = 'fail' | 'warn';
 
 interface ParsedCliArgs {
-  url?: string;
+  urls: string[];
+  urlsFile?: string;
+  headers: Record<string, string>;
   format: OutputFormat;
   output?: string;
   minScore?: number;
@@ -39,11 +41,13 @@ function printHelp(): void {
 pageprobe v${PACKAGE_VERSION} — Zero-dependency pre-launch web auditor
 
 Usage:
-  pageprobe <url> [options]
+  pageprobe <url...> [options]
 
 Options:
   -f, --format <fmt>       Output format: terminal | json | markdown | html (default: terminal)
   -o, --output <path>      Write report to a file instead of stdout
+  -H, --header <Name: Val> Custom HTTP header for same-origin requests (repeatable)
+      --urls-file <path>   Audit newline-separated URLs from a text file (# comments ignored)
       --sitemap            Discover and audit multiple pages from sitemap.xml
       --max-pages <n>      Maximum sitemap pages to audit (default: 10)
       --config <path>      Path to config JSON file (auto-loads pageprobe.config.json)
@@ -60,9 +64,10 @@ Options:
 
 Examples:
   pageprobe https://example.com
+  pageprobe https://example.com https://example.com/pricing
+  pageprobe https://staging.example.com -H "Authorization: Bearer token123"
   pageprobe https://example.com --sitemap --max-pages 5
-  pageprobe example.com --format markdown -o audit.md
-  pageprobe http://localhost:3000 --skip links --min-score 80
+  pageprobe --urls-file urls.txt --format markdown -o audit.md
 `;
   process.stdout.write(helpText.trimStart());
 }
@@ -93,8 +98,32 @@ function parsePositiveInt(raw: string, flagName: string, allowZero = false): num
   return num;
 }
 
+function parseHeaderEntry(raw: string): [string, string] {
+  const idx = raw.indexOf(':');
+  if (idx <= 0) {
+    throw new Error(`Invalid header "${raw}". Expected "Header-Name: value".`);
+  }
+  const name = raw.slice(0, idx).trim();
+  const value = raw.slice(idx + 1).trim();
+  if (!name) {
+    throw new Error(`Invalid header "${raw}". Header name cannot be empty.`);
+  }
+  return [name, value];
+}
+
+function readUrlsFile(filePath: string): string[] {
+  const resolved = resolve(filePath);
+  const content = readFileSync(resolved, 'utf8');
+  return content
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !line.startsWith('#'));
+}
+
 function parseCliArgs(argv: string[]): ParsedCliArgs {
   const parsed: ParsedCliArgs = {
+    urls: [],
+    headers: {},
     format: 'terminal',
     sitemap: false,
     noColor: false,
@@ -129,6 +158,11 @@ function parseCliArgs(argv: string[]): ParsedCliArgs {
       parsed.format = val;
     } else if (arg === '-o' || arg === '--output') {
       parsed.output = takeValue(arg);
+    } else if (arg === '-H' || arg === '--header') {
+      const [name, value] = parseHeaderEntry(takeValue(arg));
+      parsed.headers[name] = value;
+    } else if (arg === '--urls-file') {
+      parsed.urlsFile = takeValue(arg);
     } else if (arg === '--config') {
       parsed.configPath = takeValue(arg);
     } else if (arg === '--min-score') {
@@ -157,10 +191,8 @@ function parseCliArgs(argv: string[]): ParsedCliArgs {
       parsed.concurrency = parsePositiveInt(takeValue(arg), '--concurrency');
     } else if (arg.startsWith('-')) {
       throw new Error(`Unknown option: ${arg}`);
-    } else if (!parsed.url) {
-      parsed.url = arg;
     } else {
-      throw new Error(`Unexpected extra positional argument: ${arg}`);
+      parsed.urls.push(arg);
     }
   }
 
@@ -188,17 +220,26 @@ async function main(): Promise<void> {
     return;
   }
 
-  if (!args.url) {
-    process.stderr.write('Error: Missing target <url>.\n');
-    process.stderr.write('Run "pageprobe --help" for usage information.\n');
-    process.exitCode = 2;
-    return;
-  }
-
   try {
+    const targetUrls = [...args.urls];
+    if (args.urlsFile) {
+      targetUrls.push(...readUrlsFile(args.urlsFile));
+    }
+
+    if (targetUrls.length === 0) {
+      process.stderr.write('Error: Missing target <url> (or --urls-file).\n');
+      process.stderr.write('Run "pageprobe --help" for usage information.\n');
+      process.exitCode = 2;
+      return;
+    }
+
     const fileConfig = loadConfig(args.configPath);
     const minScore = args.minScore ?? fileConfig?.minScore;
     const failOn = args.failOn ?? fileConfig?.failOn;
+    const mergedHeaders =
+      fileConfig?.headers || Object.keys(args.headers).length > 0
+        ? { ...(fileConfig?.headers ?? {}), ...args.headers }
+        : undefined;
 
     const baseOptions: AuditOptions = {
       categories: args.only ?? fileConfig?.categories,
@@ -208,6 +249,7 @@ async function main(): Promise<void> {
       timeoutMs: args.timeoutMs ?? fileConfig?.timeoutMs,
       concurrency: args.concurrency ?? fileConfig?.concurrency,
       userAgent: fileConfig?.userAgent,
+      headers: mergedHeaders,
     };
 
     let rendered: string;
@@ -219,7 +261,30 @@ async function main(): Promise<void> {
         ...baseOptions,
         maxPages: args.maxPages ?? fileConfig?.maxPages,
       };
-      const report = await auditSitemap(args.url, sitemapOptions);
+      const report = await auditSitemap(targetUrls[0]!, sitemapOptions);
+      score = report.averageScore;
+      summary = report.summary;
+
+      switch (args.format) {
+        case 'json':
+          rendered = formatSitemapJsonReport(report);
+          break;
+        case 'markdown':
+          rendered = formatSitemapMarkdownReport(report);
+          break;
+        case 'html':
+          rendered = formatSitemapHtmlReport(report);
+          break;
+        case 'terminal':
+        default:
+          rendered = formatSitemapTerminalReport(report, { noColor: args.noColor });
+          break;
+      }
+    } else if (targetUrls.length > 1 || args.urlsFile) {
+      const report = await auditUrls(targetUrls, {
+        ...baseOptions,
+        sourceLabel: args.urlsFile ? args.urlsFile : `${targetUrls.length} URL(s)`,
+      });
       score = report.averageScore;
       summary = report.summary;
 
@@ -239,7 +304,7 @@ async function main(): Promise<void> {
           break;
       }
     } else {
-      const report = await auditUrl(args.url, baseOptions);
+      const report = await auditUrl(targetUrls[0]!, baseOptions);
       score = report.score;
       summary = report.summary;
 

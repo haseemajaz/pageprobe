@@ -49,6 +49,19 @@ beforeAll(async () => {
       return;
     }
 
+    if (reqUrl === '/protected') {
+      if (req.headers['x-staging-token'] !== 'secret-123') {
+        res.writeHead(401, { 'Content-Type': 'text/plain' });
+        res.end('Unauthorized');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(
+        '<!doctype html><html lang="en"><head><title>Protected Staging Page</title><meta name="description" content="Protected staging page audited with a custom same-origin HTTP header."></head><body><main><h1>Protected</h1></main></body></html>',
+      );
+      return;
+    }
+
     if (reqUrl === '/good') {
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
@@ -153,12 +166,14 @@ describe('auditUrl integration', () => {
 describe('CLI integration', () => {
   it('supports --version and --help', async () => {
     const ver = await execFileAsync(process.execPath, [CLI_PATH, '--version']);
-    expect(ver.stdout.trim()).toBe('0.2.0');
+    expect(ver.stdout.trim()).toBe('0.3.0');
 
     const help = await execFileAsync(process.execPath, [CLI_PATH, '--help']);
     expect(help.stdout).toContain('Usage:');
     expect(help.stdout).toContain('--min-score');
     expect(help.stdout).toContain('--sitemap');
+    expect(help.stdout).toContain('--header');
+    expect(help.stdout).toContain('--urls-file');
   });
 
   it('outputs JSON, Markdown, and writes HTML report file', async () => {
@@ -264,6 +279,51 @@ describe('CLI integration', () => {
       ]);
       const html = readFileSync(htmlPath, 'utf8');
       expect(html).toContain('pageprobe Sitemap Report');
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('supports -H custom headers, multiple positional URLs, and --urls-file', async () => {
+    const unauth = await execFileAsync(process.execPath, [
+      CLI_PATH,
+      `${baseUrl}/protected`,
+      '--format',
+      'json',
+    ]);
+    expect(JSON.parse(unauth.stdout).httpStatus).toBe(401);
+
+    const auth = await execFileAsync(process.execPath, [
+      CLI_PATH,
+      `${baseUrl}/protected`,
+      '-H',
+      'X-Staging-Token: secret-123',
+      '--format',
+      'json',
+    ]);
+    expect(JSON.parse(auth.stdout).httpStatus).toBe(200);
+
+    const multiPositional = await execFileAsync(process.execPath, [
+      CLI_PATH,
+      `${baseUrl}/good`,
+      `${baseUrl}/about`,
+      '--format',
+      'json',
+    ]);
+    expect(JSON.parse(multiPositional.stdout).auditedPages).toBe(2);
+
+    const tmpDir = mkdtempSync(join(tmpdir(), 'pageprobe-urls-'));
+    try {
+      const urlsFile = join(tmpDir, 'urls.txt');
+      writeFileSync(urlsFile, `# Staging URLs\n${baseUrl}/good\n\n${baseUrl}/about\n`);
+      const fromFile = await execFileAsync(process.execPath, [
+        CLI_PATH,
+        '--urls-file',
+        urlsFile,
+        '--format',
+        'json',
+      ]);
+      expect(JSON.parse(fromFile.stdout).auditedPages).toBe(2);
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
     }
