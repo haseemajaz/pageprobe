@@ -1,0 +1,62 @@
+{
+  "name": "pageprobe",
+  "version": "0.1.0",
+  "description": "Zero-dependency pre-launch web auditor CLI & SDK for Security, SEO, Social, Accessibility, Links, and Performance",
+  "type": "module",
+  "license": "MIT",
+  "author": "Kayo Vinícius <kayo.vinicius034@gmail.com>",
+  "bin": {
+    "pageprobe": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kayo-benjamin/pageprobe.git"
+  },
+  "homepage": "https://github.com/kayo-benjamin/pageprobe#readme",
+  "bugs": {
+    "url": "https://github.com/kayo-benjamin/pageprobe/issues"
+  },
+  "keywords": [
+    "cli",
+    "seo",
+    "security",
+    "accessibility",
+    "a11y",
+    "performance",
+    "open-graph",
+    "link-checker",
+    "web-audit",
+    "devtools",
+    "typescript"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.5"
+  }
+}
