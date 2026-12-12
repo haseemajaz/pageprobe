@@ -42,7 +42,7 @@ inputs:
     required: false
     default: ''
   headers:
-    description: Optional newline-separated custom HTTP headers (Name: Value) for same-origin requests
+    description: 'Optional newline-separated custom HTTP headers (Name: Value) for same-origin requests'
     required: false
     default: ''
   write-summary:
