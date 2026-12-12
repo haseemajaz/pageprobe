@@ -69,8 +69,36 @@ export interface AuditOptions {
   categories?: AuditCategory[];
   /** Exclude specific categories from the audit. */
   skipCategories?: AuditCategory[];
+  /** Exclude specific check IDs before computing scores. */
+  ignoreChecks?: string[];
   /** Custom fetch implementation (useful for testing or custom transports). */
   fetchImpl?: typeof fetch;
+}
+
+/**
+ * Project configuration loaded from `pageprobe.config.json`.
+ */
+export interface PageprobeConfig {
+  minScore?: number;
+  failOn?: 'fail' | 'warn';
+  categories?: AuditCategory[];
+  skipCategories?: AuditCategory[];
+  ignoreChecks?: string[];
+  maxLinks?: number;
+  maxPages?: number;
+  timeoutMs?: number;
+  concurrency?: number;
+  userAgent?: string;
+}
+
+/**
+ * Configuration options for multi-page sitemap auditing.
+ */
+export interface SitemapAuditOptions extends AuditOptions {
+  /** Maximum number of sitemap pages to audit (default: 10). */
+  maxPages?: number;
+  /** Maximum pages to audit concurrently (default: 3). */
+  pageConcurrency?: number;
 }
 
 /**
@@ -96,4 +124,26 @@ export interface AuditReport {
     total: number;
   };
   categories: CategoryResult[];
+}
+
+/**
+ * Aggregated multi-page audit report returned by `auditSitemap`.
+ */
+export interface SitemapAuditReport {
+  version: string;
+  sitemapUrl: string;
+  auditedAt: string;
+  durationMs: number;
+  totalUrlsFound: number;
+  auditedPages: number;
+  averageScore: number;
+  grade: LetterGrade;
+  summary: {
+    pass: number;
+    warn: number;
+    fail: number;
+    info: number;
+    total: number;
+  };
+  pages: AuditReport[];
 }

@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { ALL_CATEGORIES, PACKAGE_VERSION, auditUrl } from './auditor.js';
-import { formatHtmlReport } from './reporters/html.js';
-import { formatJsonReport } from './reporters/json.js';
-import { formatMarkdownReport } from './reporters/markdown.js';
-import { formatTerminalReport } from './reporters/terminal.js';
-import type { AuditCategory, AuditOptions } from './types.js';
+import { ALL_CATEGORIES, PACKAGE_VERSION, auditSitemap, auditUrl } from './auditor.js';
+import { loadConfig } from './config.js';
+import { formatHtmlReport, formatSitemapHtmlReport } from './reporters/html.js';
+import { formatJsonReport, formatSitemapJsonReport } from './reporters/json.js';
+import { formatMarkdownReport, formatSitemapMarkdownReport } from './reporters/markdown.js';
+import { formatSitemapTerminalReport, formatTerminalReport } from './reporters/terminal.js';
+import type { AuditCategory, AuditOptions, SitemapAuditOptions } from './types.js';
 
 type OutputFormat = 'terminal' | 'json' | 'markdown' | 'html';
 type FailOnLevel = 'fail' | 'warn';
@@ -20,6 +21,9 @@ interface ParsedCliArgs {
   only?: AuditCategory[];
   skip?: AuditCategory[];
   maxLinks?: number;
+  maxPages?: number;
+  sitemap: boolean;
+  configPath?: string;
   timeoutMs?: number;
   concurrency?: number;
   noColor: boolean;
@@ -40,7 +44,10 @@ Usage:
 Options:
   -f, --format <fmt>       Output format: terminal | json | markdown | html (default: terminal)
   -o, --output <path>      Write report to a file instead of stdout
-      --min-score <0-100>  Exit with code 1 if overall score is below threshold
+      --sitemap            Discover and audit multiple pages from sitemap.xml
+      --max-pages <n>      Maximum sitemap pages to audit (default: 10)
+      --config <path>      Path to config JSON file (auto-loads pageprobe.config.json)
+      --min-score <0-100>  Exit with code 1 if score is below threshold
       --fail-on <level>    Exit with code 1 on any 'fail' or 'warn' check (fail | warn)
       --only <list>        Comma-separated categories (${ALL_CATEGORIES.join(',')})
       --skip <list>        Comma-separated categories to skip
@@ -53,6 +60,7 @@ Options:
 
 Examples:
   pageprobe https://example.com
+  pageprobe https://example.com --sitemap --max-pages 5
   pageprobe example.com --format markdown -o audit.md
   pageprobe http://localhost:3000 --skip links --min-score 80
 `;
@@ -88,6 +96,7 @@ function parsePositiveInt(raw: string, flagName: string, allowZero = false): num
 function parseCliArgs(argv: string[]): ParsedCliArgs {
   const parsed: ParsedCliArgs = {
     format: 'terminal',
+    sitemap: false,
     noColor: false,
     help: false,
     version: false,
@@ -110,6 +119,8 @@ function parseCliArgs(argv: string[]): ParsedCliArgs {
       parsed.version = true;
     } else if (arg === '--no-color') {
       parsed.noColor = true;
+    } else if (arg === '--sitemap') {
+      parsed.sitemap = true;
     } else if (arg === '-f' || arg === '--format') {
       const val = takeValue(arg).toLowerCase() as OutputFormat;
       if (!VALID_FORMATS.has(val)) {
@@ -118,6 +129,8 @@ function parseCliArgs(argv: string[]): ParsedCliArgs {
       parsed.format = val;
     } else if (arg === '-o' || arg === '--output') {
       parsed.output = takeValue(arg);
+    } else if (arg === '--config') {
+      parsed.configPath = takeValue(arg);
     } else if (arg === '--min-score') {
       const val = Number(takeValue(arg));
       if (!Number.isFinite(val) || val < 0 || val > 100) {
@@ -136,6 +149,8 @@ function parseCliArgs(argv: string[]): ParsedCliArgs {
       parsed.skip = parseCategoryList(takeValue(arg), '--skip');
     } else if (arg === '--max-links') {
       parsed.maxLinks = parsePositiveInt(takeValue(arg), '--max-links', true);
+    } else if (arg === '--max-pages') {
+      parsed.maxPages = parsePositiveInt(takeValue(arg), '--max-pages');
     } else if (arg === '--timeout') {
       parsed.timeoutMs = parsePositiveInt(takeValue(arg), '--timeout');
     } else if (arg === '--concurrency') {
@@ -180,32 +195,69 @@ async function main(): Promise<void> {
     return;
   }
 
-  const options: AuditOptions = {
-    categories: args.only,
-    skipCategories: args.skip,
-    maxLinks: args.maxLinks,
-    timeoutMs: args.timeoutMs,
-    concurrency: args.concurrency,
-  };
-
   try {
-    const report = await auditUrl(args.url, options);
+    const fileConfig = loadConfig(args.configPath);
+    const minScore = args.minScore ?? fileConfig?.minScore;
+    const failOn = args.failOn ?? fileConfig?.failOn;
+
+    const baseOptions: AuditOptions = {
+      categories: args.only ?? fileConfig?.categories,
+      skipCategories: args.skip ?? fileConfig?.skipCategories,
+      ignoreChecks: fileConfig?.ignoreChecks,
+      maxLinks: args.maxLinks ?? fileConfig?.maxLinks,
+      timeoutMs: args.timeoutMs ?? fileConfig?.timeoutMs,
+      concurrency: args.concurrency ?? fileConfig?.concurrency,
+      userAgent: fileConfig?.userAgent,
+    };
 
     let rendered: string;
-    switch (args.format) {
-      case 'json':
-        rendered = formatJsonReport(report);
-        break;
-      case 'markdown':
-        rendered = formatMarkdownReport(report);
-        break;
-      case 'html':
-        rendered = formatHtmlReport(report);
-        break;
-      case 'terminal':
-      default:
-        rendered = formatTerminalReport(report, { noColor: args.noColor });
-        break;
+    let score: number;
+    let summary: { fail: number; warn: number };
+
+    if (args.sitemap) {
+      const sitemapOptions: SitemapAuditOptions = {
+        ...baseOptions,
+        maxPages: args.maxPages ?? fileConfig?.maxPages,
+      };
+      const report = await auditSitemap(args.url, sitemapOptions);
+      score = report.averageScore;
+      summary = report.summary;
+
+      switch (args.format) {
+        case 'json':
+          rendered = formatSitemapJsonReport(report);
+          break;
+        case 'markdown':
+          rendered = formatSitemapMarkdownReport(report);
+          break;
+        case 'html':
+          rendered = formatSitemapHtmlReport(report);
+          break;
+        case 'terminal':
+        default:
+          rendered = formatSitemapTerminalReport(report, { noColor: args.noColor });
+          break;
+      }
+    } else {
+      const report = await auditUrl(args.url, baseOptions);
+      score = report.score;
+      summary = report.summary;
+
+      switch (args.format) {
+        case 'json':
+          rendered = formatJsonReport(report);
+          break;
+        case 'markdown':
+          rendered = formatMarkdownReport(report);
+          break;
+        case 'html':
+          rendered = formatHtmlReport(report);
+          break;
+        case 'terminal':
+        default:
+          rendered = formatTerminalReport(report, { noColor: args.noColor });
+          break;
+      }
     }
 
     if (args.output) {
@@ -217,21 +269,19 @@ async function main(): Promise<void> {
     }
 
     let gateFailed = false;
-    if (args.minScore !== undefined && report.score < args.minScore) {
+    if (minScore !== undefined && score < minScore) {
+      process.stderr.write(`Gate failed: score ${score} is below --min-score ${minScore}.\n`);
+      gateFailed = true;
+    }
+    if (failOn === 'fail' && summary.fail > 0) {
       process.stderr.write(
-        `Gate failed: score ${report.score} is below --min-score ${args.minScore}.\n`,
+        `Gate failed: found ${summary.fail} failing check(s) (--fail-on fail).\n`,
       );
       gateFailed = true;
     }
-    if (args.failOn === 'fail' && report.summary.fail > 0) {
+    if (failOn === 'warn' && (summary.fail > 0 || summary.warn > 0)) {
       process.stderr.write(
-        `Gate failed: found ${report.summary.fail} failing check(s) (--fail-on fail).\n`,
-      );
-      gateFailed = true;
-    }
-    if (args.failOn === 'warn' && (report.summary.fail > 0 || report.summary.warn > 0)) {
-      process.stderr.write(
-        `Gate failed: found ${report.summary.fail} fail and ${report.summary.warn} warn check(s) (--fail-on warn).\n`,
+        `Gate failed: found ${summary.fail} fail and ${summary.warn} warn check(s) (--fail-on warn).\n`,
       );
       gateFailed = true;
     }

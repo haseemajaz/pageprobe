@@ -1,0 +1,88 @@
+name: pageprobe Web Audit
+description: Zero-dependency pre-launch web audit for Security, SEO, Social, Accessibility, Links, and Performance
+author: Kayo Vinícius
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  url:
+    description: Target URL (or sitemap URL when sitemap is true) to audit
+    required: true
+  sitemap:
+    description: Discover and audit multiple pages from sitemap.xml
+    required: false
+    default: 'false'
+  max-pages:
+    description: Maximum number of sitemap pages to audit
+    required: false
+    default: '10'
+  min-score:
+    description: Minimum required score (0-100) to pass the CI gate
+    required: false
+    default: ''
+  fail-on:
+    description: Fail the step if any check has this severity (fail or warn)
+    required: false
+    default: ''
+  only:
+    description: Comma-separated categories to run
+    required: false
+    default: ''
+  skip:
+    description: Comma-separated categories to skip
+    required: false
+    default: ''
+  max-links:
+    description: Maximum unique page links to check per page
+    required: false
+    default: '30'
+  config:
+    description: Path to pageprobe.config.json
+    required: false
+    default: ''
+  write-summary:
+    description: Write Markdown audit report to GitHub Job Summary
+    required: false
+    default: 'true'
+
+outputs:
+  score:
+    description: Overall score (or average score in sitemap mode) from 0 to 100
+    value: ${{ steps.audit.outputs.score }}
+  grade:
+    description: Letter grade (A+ to F)
+    value: ${{ steps.audit.outputs.grade }}
+  fail-count:
+    description: Total number of failing checks
+    value: ${{ steps.audit.outputs.fail-count }}
+  warn-count:
+    description: Total number of warning checks
+    value: ${{ steps.audit.outputs.warn-count }}
+
+runs:
+  using: composite
+  steps:
+    - name: Build pageprobe if needed
+      shell: bash
+      run: |
+        if [ ! -f "${{ github.action_path }}/dist/index.js" ]; then
+          npm ci --prefix "${{ github.action_path }}" --no-audit --no-fund
+          npm run build --prefix "${{ github.action_path }}"
+        fi
+
+    - name: Run pageprobe audit
+      id: audit
+      shell: bash
+      env:
+        INPUT_URL: ${{ inputs.url }}
+        INPUT_SITEMAP: ${{ inputs.sitemap }}
+        INPUT_MAX_PAGES: ${{ inputs.max-pages }}
+        INPUT_MIN_SCORE: ${{ inputs.min-score }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_ONLY: ${{ inputs.only }}
+        INPUT_SKIP: ${{ inputs.skip }}
+        INPUT_MAX_LINKS: ${{ inputs.max-links }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_WRITE_SUMMARY: ${{ inputs.write-summary }}
+      run: node "${{ github.action_path }}/scripts/run-action.mjs"

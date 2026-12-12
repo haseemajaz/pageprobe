@@ -1,4 +1,4 @@
-import { isLocalHost } from '../fetcher.js';
+import { fetchResource, isLocalHost } from '../fetcher.js';
 import type { CheckResult } from '../types.js';
 import type { AuditContext } from './context.js';
 
@@ -258,6 +258,87 @@ export async function runSecurityChecks(ctx: AuditContext): Promise<CheckResult[
       status: 'info',
       weight: 0,
       message: 'Mixed-content check applies only to HTTPS pages.',
+    });
+  }
+
+  // 10. External target="_blank" links without rel="noopener"
+  const externalBlankLinks = parsed.anchors.filter((a) => {
+    if (!a.href || a.target?.toLowerCase().trim() !== '_blank') return false;
+    try {
+      const targetUrl = new URL(a.href, url.toString());
+      return (
+        (targetUrl.protocol === 'http:' || targetUrl.protocol === 'https:') &&
+        targetUrl.origin !== url.origin
+      );
+    } catch {
+      return false;
+    }
+  });
+
+  if (externalBlankLinks.length === 0) {
+    checks.push({
+      id: 'unsafe-target-blank',
+      category: 'security',
+      title: 'External target="_blank" Links',
+      status: 'info',
+      weight: 0,
+      message: 'No external target="_blank" links found.',
+    });
+  } else {
+    const unsafeLinks = externalBlankLinks.filter((a) => {
+      const relTokens = (a.rel ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+      return !relTokens.includes('noopener') && !relTokens.includes('noreferrer');
+    });
+
+    if (unsafeLinks.length > 0) {
+      checks.push({
+        id: 'unsafe-target-blank',
+        category: 'security',
+        title: 'External target="_blank" Links',
+        status: 'warn',
+        weight: 6,
+        message: `${unsafeLinks.length} external target="_blank" link(s) omit rel="noopener" or rel="noreferrer".`,
+        recommendation: 'Add rel="noopener noreferrer" to external target="_blank" links.',
+        details: { urls: unsafeLinks.map((a) => a.href).slice(0, 10) },
+      });
+    } else {
+      checks.push({
+        id: 'unsafe-target-blank',
+        category: 'security',
+        title: 'External target="_blank" Links',
+        status: 'pass',
+        weight: 6,
+        message: `All ${externalBlankLinks.length} external target="_blank" link(s) include rel="noopener" or rel="noreferrer".`,
+      });
+    }
+  }
+
+  // 11. RFC 9116 /.well-known/security.txt
+  const securityTxtUrl = new URL('/.well-known/security.txt', url.origin).toString();
+  const secTxtRes = await fetchResource(securityTxtUrl, { ...ctx.options, needBody: true });
+  if (
+    secTxtRes.status >= 200 &&
+    secTxtRes.status < 300 &&
+    secTxtRes.body &&
+    /^\s*contact\s*:/im.test(secTxtRes.body)
+  ) {
+    checks.push({
+      id: 'security-txt',
+      category: 'security',
+      title: 'security.txt (RFC 9116)',
+      status: 'pass',
+      weight: 4,
+      message: 'Valid /.well-known/security.txt file found.',
+    });
+  } else {
+    checks.push({
+      id: 'security-txt',
+      category: 'security',
+      title: 'security.txt (RFC 9116)',
+      status: 'info',
+      weight: 0,
+      message: 'No /.well-known/security.txt file found (optional security disclosure standard).',
+      recommendation: 'Consider publishing /.well-known/security.txt with a Contact: directive.',
     });
   }
 

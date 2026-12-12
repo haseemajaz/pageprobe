@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-12
+
+### Added
+- **Multi-page Sitemap Auditing** (`--sitemap`, `--max-pages`, and `auditSitemap()` SDK API) supporting `<urlset>` and `<sitemapindex>` discovery via `robots.txt` or `/sitemap.xml`.
+- **Configuration File Support** (`pageprobe.config.json` auto-discovery and `--config <path>`), including `ignoreChecks` filtering before category scoring.
+- **Reusable GitHub Action** (`action.yml` + `scripts/run-action.mjs`) with `score`, `grade`, `fail-count`, and `warn-count` outputs and automatic GitHub Job Summary Markdown reporting.
+- **New Security Checks**:
+  - `unsafe-target-blank`: detects external `target="_blank"` links missing `rel="noopener"` or `rel="noreferrer"`.
+  - `security-txt`: validates RFC 9116 `/.well-known/security.txt` presence.
+- **Sitemap Reporters**: `formatSitemapTerminalReport`, `formatSitemapJsonReport`, `formatSitemapMarkdownReport`, and `formatSitemapHtmlReport`.
+- Terminal SVG demo preview in `README.md`.
+
 ## [0.1.0] - 2026-12-12
 
 ### Added

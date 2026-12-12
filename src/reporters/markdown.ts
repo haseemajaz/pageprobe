@@ -1,4 +1,4 @@
-import type { AuditReport, CheckStatus } from '../types.js';
+import type { AuditReport, CheckStatus, SitemapAuditReport } from '../types.js';
 
 function statusEmoji(status: CheckStatus): string {
   switch (status) {
@@ -77,6 +77,59 @@ export function formatMarkdownReport(report: AuditReport): string {
     }
   }
   lines.push('');
+
+  return lines.join('\n');
+}
+
+/**
+ * Formats a SitemapAuditReport as GitHub-flavored Markdown.
+ */
+export function formatSitemapMarkdownReport(report: SitemapAuditReport): string {
+  const lines: string[] = [];
+
+  lines.push('# pageprobe Sitemap Audit Report');
+  lines.push('');
+  lines.push(`- **Sitemap:** ${report.sitemapUrl}`);
+  lines.push(`- **Average Score:** **${report.averageScore}/100 (${report.grade})**`);
+  lines.push(`- **Pages Audited:** ${report.auditedPages} of ${report.totalUrlsFound} discovered`);
+  lines.push(
+    `- **Summary:** ${report.summary.pass} passed · ${report.summary.warn} warnings · ${report.summary.fail} failed · ${report.summary.info} info`,
+  );
+  lines.push(`- **Duration:** \`${report.durationMs}ms\``);
+  lines.push('');
+
+  lines.push('## Pages');
+  lines.push('');
+  lines.push('| URL | HTTP | Score | Grade | Pass | Warn | Fail | TTFB |');
+  lines.push('|---|---:|---:|:---:|---:|---:|---:|---:|');
+  for (const page of report.pages) {
+    lines.push(
+      `| ${escapeMdCell(page.finalUrl)} | ${page.httpStatus} | ${page.score}/100 | ${page.grade} | ${page.summary.pass} | ${page.summary.warn} | ${page.summary.fail} | ${page.ttfbMs}ms |`,
+    );
+  }
+  lines.push('');
+
+  const issues = report.pages.flatMap((page) =>
+    page.categories.flatMap((cat) =>
+      cat.checks
+        .filter((c) => c.status === 'fail' || c.status === 'warn')
+        .map((c) => ({ url: page.finalUrl, cat: cat.label, check: c })),
+    ),
+  );
+
+  if (issues.length > 0) {
+    lines.push('## Findings & Recommendations');
+    lines.push('');
+    for (const { url, cat, check } of issues) {
+      lines.push(
+        `- **[${statusEmoji(check.status)}] ${check.title}** (*${cat}* · ${url}): ${check.message}`,
+      );
+      if (check.recommendation) {
+        lines.push(`  - *Fix:* ${check.recommendation}`);
+      }
+    }
+    lines.push('');
+  }
 
   return lines.join('\n');
 }

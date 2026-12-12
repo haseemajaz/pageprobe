@@ -37,3 +37,60 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+  test-action:
+    runs-on: ubuntu-latest
+    needs: test
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Start local test server
+        run: |
+          node -e "
+            const http = require('http');
+            const server = http.createServer((req, res) => {
+              if (req.url === '/robots.txt') {
+                res.writeHead(200, {'Content-Type': 'text/plain'});
+                res.end('User-agent: *\nAllow: /\nSitemap: /sitemap.xml\n');
+              } else if (req.url === '/sitemap.xml') {
+                res.writeHead(200, {'Content-Type': 'application/xml'});
+                res.end('<urlset><url><loc>http://127.0.0.1:4123/</loc></url></urlset>');
+              } else if (req.url === '/og.png' || req.url === '/favicon.ico') {
+                res.writeHead(200, {'Content-Type': 'image/png'});
+                res.end('PNG');
+              } else {
+                res.writeHead(200, {
+                  'Content-Type': 'text/html; charset=utf-8',
+                  'Content-Security-Policy': \"default-src 'self'; frame-ancestors 'self'\",
+                  'X-Content-Type-Options': 'nosniff',
+                  'Referrer-Policy': 'strict-origin-when-cross-origin',
+                  'Cache-Control': 'public, max-age=3600'
+                });
+                res.end('<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>CI Action Test Page</title><meta name=\"description\" content=\"Verifying the reusable pageprobe composite GitHub Action in CI.\"><link rel=\"canonical\" href=\"http://127.0.0.1:4123/\"><link rel=\"icon\" href=\"/favicon.ico\"><meta property=\"og:title\" content=\"CI Test\"><meta property=\"og:description\" content=\"Test\"><meta property=\"og:url\" content=\"http://127.0.0.1:4123/\"><meta property=\"og:type\" content=\"website\"><meta property=\"og:image\" content=\"/og.png\"><meta name=\"twitter:card\" content=\"summary_large_image\"></head><body><main><h1>CI Test</h1></main></body></html>');
+              }
+            });
+            server.listen(4123, '127.0.0.1');
+          " >/tmp/pageprobe-test-server.log 2>&1 </dev/null &
+          sleep 1
+          curl -sf http://127.0.0.1:4123/ >/dev/null
+
+      - name: Run pageprobe composite action
+        id: probe
+        uses: ./
+        with:
+          url: http://127.0.0.1:4123/
+          min-score: '70'
+
+      - name: Verify action outputs
+        run: |
+          echo "Score: ${{ steps.probe.outputs.score }}"
+          echo "Grade: ${{ steps.probe.outputs.grade }}"
+          test -n "${{ steps.probe.outputs.score }}"
+          test -n "${{ steps.probe.outputs.grade }}"

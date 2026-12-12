@@ -5,7 +5,7 @@ import { runPerformanceChecks } from './checks/performance.js';
 import { runSecurityChecks } from './checks/security.js';
 import { runSeoChecks } from './checks/seo.js';
 import { runSocialChecks } from './checks/social.js';
-import { fetchPage, normalizeUrl } from './fetcher.js';
+import { fetchPage, mapWithConcurrency, normalizeUrl } from './fetcher.js';
 import { parseHtml } from './html.js';
 import {
   CATEGORY_LABELS,
@@ -13,9 +13,18 @@ import {
   scoreCategory,
   scoreToGrade,
 } from './scoring.js';
-import type { AuditCategory, AuditOptions, AuditReport, CategoryResult, CheckResult } from './types.js';
+import { discoverSitemapUrls } from './sitemap.js';
+import type {
+  AuditCategory,
+  AuditOptions,
+  AuditReport,
+  CategoryResult,
+  CheckResult,
+  SitemapAuditOptions,
+  SitemapAuditReport,
+} from './types.js';
 
-export const PACKAGE_VERSION = '0.1.0';
+export const PACKAGE_VERSION = '0.2.0';
 
 export const ALL_CATEGORIES: AuditCategory[] = [
   'security',
@@ -53,6 +62,7 @@ export async function auditUrl(inputUrl: string, options: AuditOptions = {}): Pr
   const startedAt = performance.now();
   const normalizedUrl = normalizeUrl(inputUrl);
   const selectedCategories = resolveSelectedCategories(options);
+  const ignoredChecks = new Set(options.ignoreChecks ?? []);
 
   const page = await fetchPage(normalizedUrl, options);
   const finalUrlObj = new URL(page.finalUrl);
@@ -68,7 +78,11 @@ export async function auditUrl(inputUrl: string, options: AuditOptions = {}): Pr
 
   const categories: CategoryResult[] = await Promise.all(
     selectedCategories.map(async (category) => {
-      const checks = await SUITE_RUNNERS[category](ctx);
+      const rawChecks = await SUITE_RUNNERS[category](ctx);
+      const checks =
+        ignoredChecks.size > 0
+          ? rawChecks.filter((c) => !ignoredChecks.has(c.id))
+          : rawChecks;
       const score = scoreCategory(checks);
       return {
         category,
@@ -117,5 +131,63 @@ export async function auditUrl(inputUrl: string, options: AuditOptions = {}): Pr
       total: pass + warn + fail + info,
     },
     categories,
+  };
+}
+
+/**
+ * Discovers URLs from a site's sitemap and audits up to `maxPages` concurrently.
+ */
+export async function auditSitemap(
+  siteOrSitemapUrl: string,
+  options: SitemapAuditOptions = {},
+): Promise<SitemapAuditReport> {
+  const startedAt = performance.now();
+  const maxPages = options.maxPages ?? 10;
+  const pageConcurrency = options.pageConcurrency ?? 3;
+
+  const { sitemapUrl, urls } = await discoverSitemapUrls(siteOrSitemapUrl, {
+    ...options,
+    maxPages,
+  });
+
+  const targetUrls = urls.slice(0, maxPages);
+  const pages = await mapWithConcurrency(targetUrls, pageConcurrency, async (target) =>
+    auditUrl(target, options),
+  );
+
+  let pass = 0;
+  let warn = 0;
+  let fail = 0;
+  let info = 0;
+  let scoreSum = 0;
+
+  for (const page of pages) {
+    scoreSum += page.score;
+    pass += page.summary.pass;
+    warn += page.summary.warn;
+    fail += page.summary.fail;
+    info += page.summary.info;
+  }
+
+  const averageScore = pages.length > 0 ? Math.round(scoreSum / pages.length) : 100;
+  const durationMs = Math.round(performance.now() - startedAt);
+
+  return {
+    version: PACKAGE_VERSION,
+    sitemapUrl,
+    auditedAt: new Date().toISOString(),
+    durationMs,
+    totalUrlsFound: urls.length,
+    auditedPages: pages.length,
+    averageScore,
+    grade: scoreToGrade(averageScore),
+    summary: {
+      pass,
+      warn,
+      fail,
+      info,
+      total: pass + warn + fail + info,
+    },
+    pages,
   };
 }

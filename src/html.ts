@@ -15,6 +15,8 @@ export interface HtmlLinkTag {
 
 export interface HtmlAnchor {
   href?: string;
+  target?: string;
+  rel?: string;
   text: string;
   ariaLabel?: string;
   title?: string;
@@ -246,6 +248,8 @@ export function parseHtml(html: string): ParsedHtml {
 
   let currentAnchor: {
     href?: string;
+    target?: string;
+    rel?: string;
     ariaLabel?: string;
     title?: string;
     textParts: string[];
@@ -321,6 +325,8 @@ export function parseHtml(html: string): ParsedHtml {
         const text = normalizeWhitespace(currentAnchor.textParts.join(' '));
         result.anchors.push({
           href: currentAnchor.href,
+          target: currentAnchor.target,
+          rel: currentAnchor.rel,
           text,
           ariaLabel: currentAnchor.ariaLabel,
           title: currentAnchor.title,
@@ -445,6 +451,8 @@ export function parseHtml(html: string): ParsedHtml {
       if (isVoid) {
         result.anchors.push({
           href: attrs.href,
+          target: attrs.target,
+          rel: attrs.rel,
           text: '',
           ariaLabel: attrs['aria-label'],
           title: attrs.title,
@@ -454,6 +462,8 @@ export function parseHtml(html: string): ParsedHtml {
       } else {
         currentAnchor = {
           href: attrs.href,
+          target: attrs.target,
+          rel: attrs.rel,
           ariaLabel: attrs['aria-label'],
           title: attrs.title,
           textParts: [],

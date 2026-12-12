@@ -1,11 +1,11 @@
 import { execFile } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { auditUrl } from '../src/auditor.js';
+import { auditSitemap, auditUrl } from '../src/auditor.js';
 
 const execFileAsync = promisify(execFile);
 const CLI_PATH = resolve('dist/cli.js');
@@ -31,7 +31,9 @@ beforeAll(async () => {
 
     if (reqUrl === '/sitemap.xml') {
       res.writeHead(200, { 'Content-Type': 'application/xml' });
-      res.end(`<?xml version="1.0" encoding="UTF-8"?><urlset><url><loc>${baseUrl}/good</loc></url></urlset>`);
+      res.end(
+        `<?xml version="1.0" encoding="UTF-8"?><urlset><url><loc>${baseUrl}/good</loc></url><url><loc>${baseUrl}/about</loc></url></urlset>`,
+      );
       return;
     }
 
@@ -138,16 +140,25 @@ describe('auditUrl integration', () => {
     expect(report.score).toBeLessThan(65);
     expect(report.summary.fail).toBeGreaterThanOrEqual(4);
   });
+
+  it('audits multiple pages discovered via sitemap', async () => {
+    const siteReport = await auditSitemap(baseUrl, { maxPages: 2 });
+    expect(siteReport.totalUrlsFound).toBe(2);
+    expect(siteReport.auditedPages).toBe(2);
+    expect(siteReport.pages).toHaveLength(2);
+    expect(siteReport.averageScore).toBeGreaterThan(0);
+  });
 });
 
 describe('CLI integration', () => {
   it('supports --version and --help', async () => {
     const ver = await execFileAsync(process.execPath, [CLI_PATH, '--version']);
-    expect(ver.stdout.trim()).toBe('0.1.0');
+    expect(ver.stdout.trim()).toBe('0.2.0');
 
     const help = await execFileAsync(process.execPath, [CLI_PATH, '--help']);
     expect(help.stdout).toContain('Usage:');
     expect(help.stdout).toContain('--min-score');
+    expect(help.stdout).toContain('--sitemap');
   });
 
   it('outputs JSON, Markdown, and writes HTML report file', async () => {
@@ -210,5 +221,51 @@ describe('CLI integration', () => {
       exitCode = (err as { code?: number }).code ?? 0;
     }
     expect(exitCode).toBe(1);
+  });
+
+  it('supports --sitemap across json, markdown, html and --config', async () => {
+    const sitemapJson = await execFileAsync(process.execPath, [
+      CLI_PATH,
+      baseUrl,
+      '--sitemap',
+      '--max-pages',
+      '2',
+      '--format',
+      'json',
+    ]);
+    const parsed = JSON.parse(sitemapJson.stdout);
+    expect(parsed.auditedPages).toBe(2);
+
+    const sitemapMd = await execFileAsync(process.execPath, [
+      CLI_PATH,
+      baseUrl,
+      '--sitemap',
+      '--format',
+      'markdown',
+    ]);
+    expect(sitemapMd.stdout).toContain('# pageprobe Sitemap Audit Report');
+
+    const tmpDir = mkdtempSync(join(tmpdir(), 'pageprobe-sm-'));
+    try {
+      const htmlPath = join(tmpDir, 'sitemap.html');
+      const cfgPath = join(tmpDir, 'custom.config.json');
+      writeFileSync(cfgPath, JSON.stringify({ skipCategories: ['links', 'social'] }));
+
+      await execFileAsync(process.execPath, [
+        CLI_PATH,
+        baseUrl,
+        '--sitemap',
+        '--config',
+        cfgPath,
+        '--format',
+        'html',
+        '-o',
+        htmlPath,
+      ]);
+      const html = readFileSync(htmlPath, 'utf8');
+      expect(html).toContain('pageprobe Sitemap Report');
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

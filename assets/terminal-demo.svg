@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="470" viewBox="0 0 840 470" role="img" aria-label="pageprobe terminal audit output">
+  <rect width="840" height="470" rx="14" fill="#0d1117" stroke="#30363d" stroke-width="1.5"/>
+  <rect width="840" height="36" rx="14" fill="#161b22"/>
+  <rect y="22" width="840" height="14" fill="#161b22"/>
+  <circle cx="22" cy="18" r="6" fill="#ff5f56"/>
+  <circle cx="42" cy="18" r="6" fill="#ffbd2e"/>
+  <circle cx="62" cy="18" r="6" fill="#27c93f"/>
+  <text x="420" y="23" text-anchor="middle" fill="#8b949e" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12">pageprobe — terminal audit</text>
+
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13">
+    <text x="24" y="66" fill="#79c0ff">$ <tspan fill="#e6edf3">npx pageprobe https://kayo-benjamin.vercel.app</tspan></text>
+
+    <text x="24" y="98" fill="#56d364" font-weight="700">pageprobe <tspan fill="#8b949e" font-weight="400">v0.2.0</tspan><tspan fill="#e6edf3" font-weight="700"> — https://kayo-benjamin.vercel.app/</tspan></text>
+    <text x="24" y="118" fill="#8b949e">HTTP 200 · TTFB 574ms · 2.8 KB · Audited in 1011ms</text>
+
+    <text x="36" y="148" fill="#e6edf3" font-weight="700">Overall Score: <tspan fill="#e3b341">89/100 (B)</tspan>   <tspan fill="#3fb950" font-weight="400">26 pass</tspan><tspan fill="#8b949e" font-weight="400"> · </tspan><tspan fill="#e3b341" font-weight="400">5 warn</tspan><tspan fill="#8b949e" font-weight="400"> · </tspan><tspan fill="#f85149" font-weight="400">1 fail</tspan><tspan fill="#8b949e" font-weight="400"> · </tspan><tspan fill="#58a6ff" font-weight="400">5 info</tspan></text>
+
+    <text x="24" y="182" fill="#e6edf3" font-weight="700">Category Breakdown</text>
+    <text x="36" y="206" fill="#e6edf3">Security          <tspan fill="#3fb950">████████████████████</tspan>  <tspan fill="#3fb950" font-weight="700">100/100 (A+)</tspan></text>
+    <text x="36" y="226" fill="#e6edf3">SEO               <tspan fill="#f85149">█████████████░░░░░░░</tspan>   <tspan fill="#f85149" font-weight="700">63/100 (D)</tspan></text>
+    <text x="36" y="246" fill="#e6edf3">Social Previews   <tspan fill="#3fb950">████████████████████</tspan>  <tspan fill="#3fb950" font-weight="700">100/100 (A+)</tspan></text>
+    <text x="36" y="266" fill="#e6edf3">Accessibility     <tspan fill="#e3b341">█████████████████░░░</tspan>   <tspan fill="#e3b341" font-weight="700">85/100 (B)</tspan></text>
+    <text x="36" y="286" fill="#e6edf3">Links &amp; Assets    <tspan fill="#3fb950">████████████████████</tspan>  <tspan fill="#3fb950" font-weight="700">100/100 (A+)</tspan></text>
+    <text x="36" y="306" fill="#e6edf3">Performance       <tspan fill="#3fb950">████████████████████</tspan>  <tspan fill="#3fb950" font-weight="700">100/100 (A+)</tspan></text>
+
+    <text x="24" y="340" fill="#e6edf3" font-weight="700">Actionable Findings</text>
+    <text x="36" y="364" fill="#e6edf3">[<tspan fill="#f85149">FAIL</tspan>] <tspan font-weight="700">Primary H1 Heading</tspan> <tspan fill="#8b949e">(SEO)</tspan></text>
+    <text x="92" y="382" fill="#c9d1d9">No non-empty &lt;h1&gt; heading found.</text>
+    <text x="92" y="400" fill="#58a6ff">Fix: <tspan fill="#c9d1d9">Include a single clear &lt;h1&gt; describing the main topic of the page.</tspan></text>
+    <text x="36" y="426" fill="#e6edf3">[<tspan fill="#e3b341">WARN</tspan>] <tspan font-weight="700">robots.txt</tspan> <tspan fill="#8b949e">(SEO)</tspan></text>
+    <text x="92" y="444" fill="#c9d1d9">robots.txt not found (status 404). <tspan fill="#58a6ff">Fix:</tspan> Add /robots.txt at domain root.</text>
+  </g>
+</svg>

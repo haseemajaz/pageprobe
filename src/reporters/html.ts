@@ -1,4 +1,4 @@
-import type { AuditReport } from '../types.js';
+import type { AuditReport, CheckResult, SitemapAuditReport } from '../types.js';
 
 function escapeHtml(value: string): string {
   return value
@@ -15,61 +15,48 @@ function scoreStrokeColor(score: number): string {
   return '#ef4444';
 }
 
-/**
- * Formats an AuditReport as a self-contained, XSS-safe interactive HTML document.
- */
-export function formatHtmlReport(report: AuditReport): string {
-  const safeUrl = escapeHtml(report.finalUrl);
-  const safeAuditedAt = escapeHtml(report.auditedAt);
-  const safeVersion = escapeHtml(report.version);
-  const safeGrade = escapeHtml(report.grade);
+function renderChecksHtml(checks: CheckResult[]): string {
+  return checks
+    .map((c) => {
+      const safeStatus = escapeHtml(c.status);
+      const safeTitle = escapeHtml(c.title);
+      const safeMsg = escapeHtml(c.message);
+      const safeRec = c.recommendation ? escapeHtml(c.recommendation) : '';
 
-  const radius = 52;
-  const circumference = 2 * Math.PI * radius;
-  const dashOffset = circumference - (Math.max(0, Math.min(100, report.score)) / 100) * circumference;
-  const ringColor = scoreStrokeColor(report.score);
-
-  const categoryCards = report.categories
-    .map((cat) => {
-      const safeLabel = escapeHtml(cat.label);
-      const safeCatGrade = escapeHtml(cat.grade);
-      const catColor = scoreStrokeColor(cat.score);
-
-      const checksHtml = cat.checks
-        .map((c) => {
-          const safeStatus = escapeHtml(c.status);
-          const safeTitle = escapeHtml(c.title);
-          const safeMsg = escapeHtml(c.message);
-          const safeRec = c.recommendation ? escapeHtml(c.recommendation) : '';
-
-          return `<li class="check" data-status="${safeStatus}">
-            <span class="badge badge-${safeStatus}">${safeStatus.toUpperCase()}</span>
-            <div class="check-body">
-              <div class="check-title">${safeTitle}</div>
-              <div class="check-msg">${safeMsg}</div>
-              ${safeRec ? `<div class="check-rec"><strong>Fix:</strong> ${safeRec}</div>` : ''}
-            </div>
-          </li>`;
-        })
-        .join('\n');
-
-      return `<section class="card">
-        <header class="card-header">
-          <h2>${safeLabel}</h2>
-          <div class="cat-score" style="color:${catColor}">${cat.score}/100 <span>(${safeCatGrade})</span></div>
-        </header>
-        <div class="bar-track"><div class="bar-fill" style="width:${cat.score}%;background:${catColor}"></div></div>
-        <ul class="check-list">${checksHtml}</ul>
-      </section>`;
+      return `<li class="check" data-status="${safeStatus}">
+        <span class="badge badge-${safeStatus}">${safeStatus.toUpperCase()}</span>
+        <div class="check-body">
+          <div class="check-title">${safeTitle}</div>
+          <div class="check-msg">${safeMsg}</div>
+          ${safeRec ? `<div class="check-rec"><strong>Fix:</strong> ${safeRec}</div>` : ''}
+        </div>
+      </li>`;
     })
     .join('\n');
+}
+
+function renderHtmlDocument(opts: {
+  pageTitle: string;
+  eyebrow: string;
+  heading: string;
+  subMeta: string;
+  score: number;
+  grade: string;
+  summary: { pass: number; warn: number; fail: number; info: number; total: number };
+  bodyHtml: string;
+}): string {
+  const radius = 52;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset =
+    circumference - (Math.max(0, Math.min(100, opts.score)) / 100) * circumference;
+  const ringColor = scoreStrokeColor(opts.score);
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>pageprobe Report — ${safeUrl}</title>
+  <title>${escapeHtml(opts.pageTitle)}</title>
   <style>
     :root {
       --bg: #0b1020;
@@ -157,9 +144,9 @@ export function formatHtmlReport(report: AuditReport): string {
       border-radius: 14px;
       padding: 1.25rem 1.5rem;
     }
-    .card-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.6rem; }
-    .card-header h2 { margin: 0; font-size: 1.1rem; }
-    .cat-score { font-weight: 700; font-size: 1rem; }
+    .card-header { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-bottom: 0.6rem; }
+    .card-header h2 { margin: 0; font-size: 1.1rem; word-break: break-word; }
+    .cat-score { font-weight: 700; font-size: 1rem; flex-shrink: 0; }
     .cat-score span { color: var(--muted); font-weight: 500; }
     .bar-track { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; margin-bottom: 1rem; }
     .bar-fill { height: 100%; border-radius: 999px; }
@@ -194,14 +181,14 @@ export function formatHtmlReport(report: AuditReport): string {
   <div class="container">
     <section class="hero">
       <div>
-        <div class="meta">pageprobe v${safeVersion} · ${safeAuditedAt}</div>
-        <h1>${safeUrl}</h1>
-        <div class="meta">HTTP ${report.httpStatus} · TTFB ${report.ttfbMs}ms · ${(report.htmlBytes / 1024).toFixed(1)} KB · Duration ${report.durationMs}ms</div>
+        <div class="meta">${escapeHtml(opts.eyebrow)}</div>
+        <h1>${escapeHtml(opts.heading)}</h1>
+        <div class="meta">${escapeHtml(opts.subMeta)}</div>
         <div class="pills">
-          <span class="pill" style="color:var(--pass)">${report.summary.pass} Pass</span>
-          <span class="pill" style="color:var(--warn)">${report.summary.warn} Warn</span>
-          <span class="pill" style="color:var(--fail)">${report.summary.fail} Fail</span>
-          <span class="pill" style="color:var(--info)">${report.summary.info} Info</span>
+          <span class="pill" style="color:var(--pass)">${opts.summary.pass} Pass</span>
+          <span class="pill" style="color:var(--warn)">${opts.summary.warn} Warn</span>
+          <span class="pill" style="color:var(--fail)">${opts.summary.fail} Fail</span>
+          <span class="pill" style="color:var(--info)">${opts.summary.info} Info</span>
         </div>
       </div>
       <div class="ring-wrap">
@@ -212,22 +199,22 @@ export function formatHtmlReport(report: AuditReport): string {
             stroke-dashoffset="${dashOffset.toFixed(2)}" transform="rotate(-90 64 64)" />
         </svg>
         <div class="ring-text">
-          <div class="ring-score">${report.score}</div>
-          <div class="ring-grade">Grade ${safeGrade}</div>
+          <div class="ring-score">${opts.score}</div>
+          <div class="ring-grade">Grade ${escapeHtml(opts.grade)}</div>
         </div>
       </div>
     </section>
 
     <div class="filters" role="group" aria-label="Filter checks by status">
-      <button class="filter-btn active" data-filter="all">All (${report.summary.total})</button>
-      <button class="filter-btn" data-filter="fail">Fail (${report.summary.fail})</button>
-      <button class="filter-btn" data-filter="warn">Warn (${report.summary.warn})</button>
-      <button class="filter-btn" data-filter="pass">Pass (${report.summary.pass})</button>
-      <button class="filter-btn" data-filter="info">Info (${report.summary.info})</button>
+      <button class="filter-btn active" data-filter="all">All (${opts.summary.total})</button>
+      <button class="filter-btn" data-filter="fail">Fail (${opts.summary.fail})</button>
+      <button class="filter-btn" data-filter="warn">Warn (${opts.summary.warn})</button>
+      <button class="filter-btn" data-filter="pass">Pass (${opts.summary.pass})</button>
+      <button class="filter-btn" data-filter="info">Info (${opts.summary.info})</button>
     </div>
 
     <main class="grid">
-      ${categoryCards}
+      ${opts.bodyHtml}
     </main>
   </div>
   <script>
@@ -253,4 +240,70 @@ export function formatHtmlReport(report: AuditReport): string {
   </script>
 </body>
 </html>`;
+}
+
+/**
+ * Formats an AuditReport as a self-contained, XSS-safe interactive HTML document.
+ */
+export function formatHtmlReport(report: AuditReport): string {
+  const categoryCards = report.categories
+    .map((cat) => {
+      const catColor = scoreStrokeColor(cat.score);
+      return `<section class="card">
+        <header class="card-header">
+          <h2>${escapeHtml(cat.label)}</h2>
+          <div class="cat-score" style="color:${catColor}">${cat.score}/100 <span>(${escapeHtml(cat.grade)})</span></div>
+        </header>
+        <div class="bar-track"><div class="bar-fill" style="width:${cat.score}%;background:${catColor}"></div></div>
+        <ul class="check-list">${renderChecksHtml(cat.checks)}</ul>
+      </section>`;
+    })
+    .join('\n');
+
+  return renderHtmlDocument({
+    pageTitle: `pageprobe Report — ${report.finalUrl}`,
+    eyebrow: `pageprobe v${report.version} · ${report.auditedAt}`,
+    heading: report.finalUrl,
+    subMeta: `HTTP ${report.httpStatus} · TTFB ${report.ttfbMs}ms · ${(report.htmlBytes / 1024).toFixed(1)} KB · Duration ${report.durationMs}ms`,
+    score: report.score,
+    grade: report.grade,
+    summary: report.summary,
+    bodyHtml: categoryCards,
+  });
+}
+
+/**
+ * Formats a SitemapAuditReport as a self-contained, XSS-safe interactive HTML document.
+ */
+export function formatSitemapHtmlReport(report: SitemapAuditReport): string {
+  const pageCards = report.pages
+    .map((page) => {
+      const pageColor = scoreStrokeColor(page.score);
+      const nonPassChecks = page.categories.flatMap((cat) =>
+        cat.checks.map((c) => ({
+          ...c,
+          title: `${cat.label}: ${c.title}`,
+        })),
+      );
+      return `<section class="card">
+        <header class="card-header">
+          <h2>${escapeHtml(page.finalUrl)}</h2>
+          <div class="cat-score" style="color:${pageColor}">${page.score}/100 <span>(${escapeHtml(page.grade)})</span></div>
+        </header>
+        <div class="bar-track"><div class="bar-fill" style="width:${page.score}%;background:${pageColor}"></div></div>
+        <ul class="check-list">${renderChecksHtml(nonPassChecks)}</ul>
+      </section>`;
+    })
+    .join('\n');
+
+  return renderHtmlDocument({
+    pageTitle: `pageprobe Sitemap Report — ${report.sitemapUrl}`,
+    eyebrow: `pageprobe v${report.version} (sitemap) · ${report.auditedAt}`,
+    heading: report.sitemapUrl,
+    subMeta: `Audited ${report.auditedPages} of ${report.totalUrlsFound} URL(s) · Duration ${report.durationMs}ms`,
+    score: report.averageScore,
+    grade: report.grade,
+    summary: report.summary,
+    bodyHtml: pageCards,
+  });
 }

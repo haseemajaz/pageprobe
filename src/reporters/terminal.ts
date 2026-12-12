@@ -1,4 +1,4 @@
-import type { AuditReport, CheckStatus } from '../types.js';
+import type { AuditReport, CheckStatus, SitemapAuditReport } from '../types.js';
 
 export interface TerminalReporterOptions {
   noColor?: boolean;
@@ -115,6 +115,81 @@ export function formatTerminalReport(
         `Passed (${passes.length}): ${passes.map((p) => p.id).join(', ')}`,
       ),
     );
+    lines.push('');
+  }
+
+  return lines.join('\n');
+}
+
+/**
+ * Formats a SitemapAuditReport as an ANSI-styled terminal summary across audited pages.
+ */
+export function formatSitemapTerminalReport(
+  report: SitemapAuditReport,
+  options: TerminalReporterOptions = {},
+): string {
+  const colorEnabled = !options.noColor && !process.env.NO_COLOR;
+  const paint = createPainter(colorEnabled);
+  const lines: string[] = [];
+
+  lines.push('');
+  lines.push(
+    `${paint(BOLD + CYAN, 'pageprobe')} ${paint(DIM, `v${report.version} (sitemap)`)} — ${paint(BOLD, report.sitemapUrl)}`,
+  );
+  lines.push(
+    paint(
+      DIM,
+      `Audited ${report.auditedPages} of ${report.totalUrlsFound} URL(s) in ${report.durationMs}ms`,
+    ),
+  );
+  lines.push('');
+
+  const overallColor = scoreColor(report.averageScore);
+  lines.push(
+    `  ${paint(BOLD, 'Average Score:')} ${paint(BOLD + overallColor, `${report.averageScore}/100 (${report.grade})`)}   ` +
+      `${paint(GREEN, `${report.summary.pass} pass`)} · ` +
+      `${paint(YELLOW, `${report.summary.warn} warn`)} · ` +
+      `${paint(RED, `${report.summary.fail} fail`)} · ` +
+      `${paint(CYAN, `${report.summary.info} info`)}`,
+  );
+  lines.push('');
+
+  lines.push(paint(BOLD, 'Per-Page Scores'));
+  for (const page of report.pages) {
+    const scoreStr = paint(
+      BOLD + scoreColor(page.score),
+      `${String(page.score).padStart(3, ' ')}/100 (${page.grade})`,
+    );
+    const counts = paint(
+      DIM,
+      `[${page.summary.fail} fail, ${page.summary.warn} warn, ${page.ttfbMs}ms]`,
+    );
+    lines.push(`  ${scoreStr} ${page.finalUrl} ${counts}`);
+  }
+  lines.push('');
+
+  const pageIssues = report.pages.flatMap((page) =>
+    page.categories.flatMap((cat) =>
+      cat.checks
+        .filter((c) => c.status === 'fail' || c.status === 'warn')
+        .map((c) => ({ pageUrl: page.finalUrl, catLabel: cat.label, check: c })),
+    ),
+  );
+
+  if (pageIssues.length > 0) {
+    lines.push(paint(BOLD, 'Actionable Findings'));
+    for (const { pageUrl, catLabel, check } of pageIssues) {
+      lines.push(
+        `  [${statusBadge(check.status, paint)}] ${paint(BOLD, check.title)} ${paint(DIM, `(${catLabel} · ${pageUrl})`)}`,
+      );
+      lines.push(`         ${check.message}`);
+      if (check.recommendation) {
+        lines.push(`         ${paint(BLUE, 'Fix:')} ${check.recommendation}`);
+      }
+    }
+    lines.push('');
+  } else {
+    lines.push(paint(GREEN + BOLD, '  No warnings or failures found across audited pages!'));
     lines.push('');
   }
 

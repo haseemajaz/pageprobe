@@ -51,6 +51,8 @@ describe('normalizeUrl', () => {
 
 describe('security checks', () => {
   it('passes strong HTTPS headers and catches remote HTTP + mixed content', async () => {
+    const mockFetch: typeof fetch = async () => new Response('', { status: 404 });
+
     const goodCtx = makeContext(
       'https://example.com/',
       '<html><head><link rel="stylesheet" href="https://example.com/a.css"></head></html>',
@@ -61,20 +63,24 @@ describe('security checks', () => {
         'referrer-policy': 'strict-origin-when-cross-origin',
         'permissions-policy': 'camera=()',
       },
+      {},
+      mockFetch,
     );
     const good = await runSecurityChecks(goodCtx);
-    expect(good.every((c) => c.status === 'pass')).toBe(true);
+    expect(good.every((c) => c.status === 'pass' || c.status === 'info')).toBe(true);
 
     const badCtx = makeContext(
       'https://example.com/',
       '<html><body><img src="http://cdn.example.com/x.png" alt="x"></body></html>',
       { 'x-powered-by': 'Express' },
+      {},
+      mockFetch,
     );
     const bad = await runSecurityChecks(badCtx);
     expect(bad.find((c) => c.id === 'mixed-content')?.status).toBe('fail');
     expect(bad.find((c) => c.id === 'server-tech-leak')?.status).toBe('warn');
 
-    const remoteHttpCtx = makeContext('http://example.com/', '<html></html>');
+    const remoteHttpCtx = makeContext('http://example.com/', '<html></html>', {}, {}, mockFetch);
     const remoteHttp = await runSecurityChecks(remoteHttpCtx);
     expect(remoteHttp.find((c) => c.id === 'https-enabled')?.status).toBe('fail');
   });
@@ -202,5 +208,31 @@ describe('accessibility, links, and performance checks', () => {
     const check = links.find((c) => c.id === 'broken-links');
     expect(check?.status).toBe('pass');
     expect(check?.message).toContain('403/429');
+  });
+});
+
+describe('v0.2.0 security checks', () => {
+  it('flags external target="_blank" links missing rel="noopener" and validates security.txt', async () => {
+    const mockFetch: typeof fetch = async (input) => {
+      const target = String(input);
+      if (target.endsWith('/.well-known/security.txt')) {
+        return new Response('Contact: mailto:security@example.com\nExpires: 2027-01-01T00:00:00Z\n', {
+          status: 200,
+        });
+      }
+      return new Response('', { status: 404 });
+    };
+
+    const html = `<html><body>
+      <a href="https://external.example/ok" target="_blank" rel="noopener noreferrer">Safe</a>
+      <a href="https://external.example/bad" target="_blank">Unsafe</a>
+      <a href="/internal" target="_blank">Internal</a>
+    </body></html>`;
+
+    const ctx = makeContext('https://example.com/', html, {}, {}, mockFetch);
+    const checks = await runSecurityChecks(ctx);
+
+    expect(checks.find((c) => c.id === 'unsafe-target-blank')?.status).toBe('warn');
+    expect(checks.find((c) => c.id === 'security-txt')?.status).toBe('pass');
   });
 });
